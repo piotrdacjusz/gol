@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b7a3b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>GOL!</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b7a3b; overflow: hidden; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #gol { width: min(78vw, 78vh); height: min(78vw, 78vh); border-radius: 50%; border: 0;
+    background: radial-gradient(circle at 35% 30%, #fff 0 8%, #f4f4f4 40%, #cfcfcf 100%);
+    box-shadow: 0 14px 0 #064d25, 0 20px 40px rgba(0,0,0,.35);
+    font-size: min(16vw, 16vh); font-weight: 900; color: #0b7a3b; letter-spacing: .02em;
+    transition: transform .08s; cursor: pointer; }
+  #gol:active, #gol.gra { transform: translateY(8px) scale(.97); box-shadow: 0 6px 0 #064d25, 0 10px 24px rgba(0,0,0,.35); }
+  body.gra { animation: blysk .5s ease-in-out 6 alternate; }
+  @keyframes blysk { from { background: #0b7a3b; } to { background: #19b35a; } }
+</style>
+</head>
+<body>
+<button id="gol" aria-label="gol">GOL!</button>
+<script>
+let ctx;
+const teraz = () => ctx.currentTime;
+const losuj = (a, b) => a + Math.random() * (b - a);
+
+function szum(sekundy) {
+  const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * sekundy), ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+
+function wyjscie(glosnosc = 1) {
+  const g = ctx.createGain(); g.gain.value = glosnosc;
+  const k = ctx.createDynamicsCompressor(); g.connect(k); k.connect(ctx.destination);
+  return g;
+}
+
+// brawa: setki krótkich klaśnięć (filtrowany szum), gęstość narasta i opada
+function brawa(start, dlugosc, gestosc, cel) {
+  const bufor = szum(0.05);
+  const n = Math.round(dlugosc * gestosc);
+  for (let i = 0; i < n; i++) {
+    const t = start + dlugosc * Math.pow(Math.random(), 0.8);
+    const zrodlo = ctx.createBufferSource(); zrodlo.buffer = bufor;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = losuj(900, 2600); f.Q.value = losuj(0.8, 2);
+    const g = ctx.createGain();
+    const obwiednia = Math.sin(Math.PI * (t - start) / dlugosc);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.02, 0.35 * obwiednia * losuj(0.5, 1)), t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + losuj(0.03, 0.06));
+    zrodlo.connect(f); f.connect(g); g.connect(cel);
+    zrodlo.start(t); zrodlo.stop(t + 0.07);
+  }
+}
+
+// szum tłumu: niski, szeroki ryk "łaaa"
+function tlum(start, dlugosc, glosnosc, cel) {
+  const z = ctx.createBufferSource(); z.buffer = szum(dlugosc);
+  const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 700; f.Q.value = 0.6;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(glosnosc, start + 0.4);
+  g.gain.setValueAtTime(glosnosc, start + dlugosc - 0.8);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dlugosc);
+  z.connect(f); f.connect(g); g.connect(cel); z.start(start);
+}
+
+// gwizdek sędziego
+function gwizdek(start, dlugosc, cel) {
+  const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = 2900;
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 28;
+  const lfoG = ctx.createGain(); lfoG.gain.value = 140; lfo.connect(lfoG); lfoG.connect(o.frequency);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+  g.gain.setValueAtTime(0.25, start + dlugosc - 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dlugosc);
+  o.connect(g); g.connect(cel); o.start(start); lfo.start(start); o.stop(start + dlugosc); lfo.stop(start + dlugosc);
+}
+
+// trąbka stadionowa (air horn)
+function trabka(start, dlugosc, cel, ton = 233) {
+  [1, 1.26, 1.5].forEach(m => {
+    const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = ton * m;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(0.09, start + 0.03);
+    g.gain.setValueAtTime(0.09, start + dlugosc - 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dlugosc);
+    o.connect(g); g.connect(cel); o.start(start); o.stop(start + dlugosc);
+  });
+}
+
+// bęben kibiców
+function beben(start, cel) {
+  const o = ctx.createOscillator(); o.type = "sine";
+  o.frequency.setValueAtTime(140, start); o.frequency.exponentialRampToValueAtTime(45, start + 0.25);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.9, start); g.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+  o.connect(g); g.connect(cel); o.start(start); o.stop(start + 0.32);
+}
+
+// fanfara: krótka melodia zwycięstwa
+function fanfara(start, cel) {
+  [[523, 0], [659, .15], [784, .3], [1047, .45], [784, .7], [1047, .85]].forEach(([f, t]) => {
+    const o = ctx.createOscillator(); o.type = "square"; o.frequency.value = f;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, start + t);
+    g.gain.exponentialRampToValueAtTime(0.07, start + t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + t + (t > .8 ? .6 : .14));
+    o.connect(g); g.connect(cel); o.start(start + t); o.stop(start + t + .7);
+  });
+}
+
+function mow(tekst, tempo = 1, wysokosc = 1) {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(tekst);
+  u.lang = "pl-PL"; u.rate = tempo; u.pitch = wysokosc; u.volume = 1;
+  const glos = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith("pl"));
+  if (glos) u.voice = glos;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+// dziesięć aplauzów, każdy 3–5 s
+const APLAUZY = [
+  (t, w) => { brawa(t, 4, 260, w); tlum(t, 4, 0.25, w); },
+  (t, w) => { gwizdek(t, 0.6, w); brawa(t + 0.5, 3.5, 300, w); tlum(t + 0.4, 3.6, 0.3, w); },
+  (t, w) => { trabka(t, 0.7, w); trabka(t + 0.9, 0.7, w); brawa(t + 0.3, 3.5, 220, w); },
+  (t, w) => { mow("Goooool!", 0.7, 1.1); tlum(t, 4.5, 0.35, w); brawa(t + 1, 3.5, 200, w); },
+  (t, w) => { fanfara(t, w); brawa(t + 0.8, 3.4, 260, w); },
+  (t, w) => { for (let i = 0; i < 8; i++) beben(t + i * 0.45, w); tlum(t, 4, 0.3, w); brawa(t + 0.5, 3.5, 160, w); },
+  (t, w) => { gwizdek(t, 0.3, w); gwizdek(t + 0.4, 0.3, w); gwizdek(t + 0.8, 0.9, w); brawa(t + 1, 3, 280, w); },
+  (t, w) => { mow("Brawo! Co za gol!", 1, 1.15); brawa(t, 4.2, 240, w); tlum(t + 0.3, 3.8, 0.22, w); },
+  (t, w) => { trabka(t, 1.6, w, 196); tlum(t, 4.8, 0.4, w); brawa(t + 0.6, 4, 300, w); },
+  (t, w) => { mow("Gol! Gol! Gol!", 1.1, 1.2); for (let i = 0; i < 3; i++) beben(t + 0.2 + i * 0.6, w); fanfara(t + 1.8, w); brawa(t + 1.6, 2.6, 240, w); },
+];
+
+let ostatni = -1;
+const przycisk = document.getElementById("gol");
+przycisk.addEventListener("click", () => {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") ctx.resume();
+  let i; do { i = Math.floor(Math.random() * APLAUZY.length); } while (i === ostatni);
+  ostatni = i;
+  APLAUZY[i](teraz() + 0.05, wyjscie(1));
+  if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  document.body.classList.remove("gra"); void document.body.offsetWidth; document.body.classList.add("gra");
+  przycisk.classList.add("gra"); setTimeout(() => przycisk.classList.remove("gra"), 150);
+});
+speechSynthesis && speechSynthesis.getVoices();
+</script>
+</body>
+</html>
