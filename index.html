@@ -24,12 +24,15 @@
 <body>
 <button id="gol" aria-label="gol">GOL!</button>
 <script>
-// jeden dźwięk gola (Pixabay, licencja bez obowiązku podpisu); "transient" = na iPhonie Spotify
-// tylko przycicha na czas gola i sam wraca do grania
-try { if (navigator.audioSession) navigator.audioSession.type = "transient"; } catch (e) {}
+// "playback" gra też przy wyciszonym iPhonie (z "transient" było cicho); po golu oddajemy dźwięk
+// przełączając sesję na "ambient" — wtedy iOS może wznowić Spotify
+const sesja = navigator.audioSession;
+const ustaw = typ => { try { if (sesja) sesja.type = typ; } catch (e) {} };
 const gol = new Audio("dzwieki/gol.mp3"); gol.preload = "auto";
+gol.addEventListener("ended", () => ustaw("ambient"));
 const przycisk = document.getElementById("gol");
 przycisk.addEventListener("click", () => {
+  ustaw("playback");
   gol.pause(); gol.currentTime = 0; gol.play();
   if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
   document.body.classList.remove("gra"); void document.body.offsetWidth; document.body.classList.add("gra");
