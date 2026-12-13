@@ -19,47 +19,18 @@
   #gol:active, #gol.gra { transform: translateY(8px) scale(.97); box-shadow: 0 6px 0 #064d25, 0 10px 24px rgba(0,0,0,.35); }
   body.gra { animation: blysk .5s ease-in-out 6 alternate; }
   @keyframes blysk { from { background: #0b7a3b; } to { background: #19b35a; } }
-  #muzyka { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 16px; width: 52px; height: 52px;
-    border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 26px; }
-  #muzyka.wyl { opacity: .45; text-decoration: line-through; }
-  #stopka { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center;
-    font-size: 11px; color: rgba(255,255,255,.6); }
-  #stopka a { color: inherit; }
 </style>
 </head>
 <body>
 <button id="gol" aria-label="gol">GOL!</button>
-<button id="muzyka" aria-label="muzyka">♪</button>
-<div id="stopka">Dźwięki: Wikimedia Commons (m.in. WebbFilmsUK, Work With Sounds / T. Nilsson — CC BY 4.0), muzyka: Juhani Junkala (CC0) · <a href="https://github.com/piotrdacjusz/gol/blob/main/LICENCJE.md">licencje</a></div>
 <script>
-// mp3 przez <audio> — grają też przy wyciszonym iPhonie
-try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
-const APLAUZY = Array.from({ length: 10 }, (_, i) => {
-  const a = new Audio(`dzwieki/aplauz${i + 1}.mp3`); a.preload = "auto"; return a;
-});
-// muzyka arcade w tle: zapętlona, startuje przy pierwszym dotknięciu, sama gaśnie po 10 minutach
-const muzyka = new Audio("dzwieki/muzyka.mp3"); muzyka.loop = true; muzyka.preload = "auto";
-const przyciskMuzyki = document.getElementById("muzyka");
-let muzykaWl = true, koniecMuzyki = null;
-function grajMuzyke() {
-  if (!muzykaWl || !muzyka.paused) return;
-  muzyka.play();
-  clearTimeout(koniecMuzyki);
-  koniecMuzyki = setTimeout(() => { muzyka.pause(); muzykaWl = false; przyciskMuzyki.classList.add("wyl"); }, 10 * 60 * 1000);
-}
-przyciskMuzyki.addEventListener("click", () => {
-  muzykaWl = !muzykaWl;
-  przyciskMuzyki.classList.toggle("wyl", !muzykaWl);
-  if (muzykaWl) grajMuzyke(); else muzyka.pause();
-});
-let ostatni = -1;
+// jeden dźwięk gola (Pixabay, licencja bez obowiązku podpisu); "transient" = na iPhonie Spotify
+// tylko przycicha na czas gola i sam wraca do grania
+try { if (navigator.audioSession) navigator.audioSession.type = "transient"; } catch (e) {}
+const gol = new Audio("dzwieki/gol.mp3"); gol.preload = "auto";
 const przycisk = document.getElementById("gol");
 przycisk.addEventListener("click", () => {
-  grajMuzyke();
-  APLAUZY.forEach(a => { a.pause(); a.currentTime = 0; });
-  let i; do { i = Math.floor(Math.random() * APLAUZY.length); } while (i === ostatni);
-  ostatni = i;
-  APLAUZY[i].play();
+  gol.pause(); gol.currentTime = 0; gol.play();
   if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
   document.body.classList.remove("gra"); void document.body.offsetWidth; document.body.classList.add("gra");
   przycisk.classList.add("gra"); setTimeout(() => przycisk.classList.remove("gra"), 150);
